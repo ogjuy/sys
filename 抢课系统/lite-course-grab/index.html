@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>抢课系统</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+        }
+        .course-list {
+            margin-top: 20px;
+        }
+        .course-item {
+            border: 1px solid #ddd;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .course-info {
+            flex: 1;
+        }
+        .course-name {
+            font-weight: bold;
+            font-size: 18px;
+            margin-bottom: 5px;
+        }
+        .course-desc {
+            color: #666;
+            margin-bottom: 10px;
+        }
+        .course-stats {
+            display: flex;
+            gap: 20px;
+            color: #333;
+        }
+        .grab-btn {
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        .grab-btn:hover {
+            background-color: #45a049;
+        }
+        .grab-btn:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+        .message {
+            margin-top: 20px;
+            padding: 10px;
+            border-radius: 4px;
+            text-align: center;
+        }
+        .success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        .user-id-input {
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .user-id-input label {
+            margin-right: 10px;
+            font-weight: bold;
+        }
+        .user-id-input input {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 16px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>抢课系统</h1>
+        
+        <div class="user-id-input">
+            <label for="userId">用户ID:</label>
+            <input type="text" id="userId" placeholder="请输入用户ID" value="user1">
+        </div>
+        
+        <div class="course-list" id="courseList">
+            <!-- 课程列表将通过 JavaScript 动态生成 -->
+        </div>
+        
+        <div class="message" id="message" style="display: none;"></div>
+    </div>
+    
+    <script>
+        // 初始化课程数据
+        async function initCourses() {
+            try {
+                await fetch('http://localhost:8080/init');
+            } catch (error) {
+                console.error('初始化课程失败:', error);
+            }
+        }
+        
+        // 获取课程列表
+        async function getCourses() {
+            try {
+                const response = await fetch('http://localhost:8080/courses');
+                const courses = await response.json();
+                renderCourses(courses);
+            } catch (error) {
+                console.error('获取课程列表失败:', error);
+                showMessage('获取课程列表失败，请刷新页面重试', 'error');
+            }
+        }
+        
+        // 渲染课程列表
+        function renderCourses(courses) {
+            const courseList = document.getElementById('courseList');
+            courseList.innerHTML = '';
+            
+            courses.forEach(course => {
+                const courseItem = document.createElement('div');
+                courseItem.className = 'course-item';
+                
+                courseItem.innerHTML = `
+                    <div class="course-info">
+                        <div class="course-name">${course.name}</div>
+                        <div class="course-desc">${course.description}</div>
+                        <div class="course-stats">
+                            <span>容量: ${course.capacity}</span>
+                            <span>剩余: ${course.remaining}</span>
+                        </div>
+                    </div>
+                    <button class="grab-btn" ${course.remaining <= 0 ? 'disabled' : ''} onclick="grabCourse(${course.id})">
+                        ${course.remaining <= 0 ? '已抢完' : '抢课'}
+                    </button>
+                `;
+                
+                courseList.appendChild(courseItem);
+            });
+        }
+        
+        // 抢课
+        async function grabCourse(courseId) {
+            const userId = document.getElementById('userId').value;
+            if (!userId) {
+                showMessage('请输入用户ID', 'error');
+                return;
+            }
+            
+            try {
+                const response = await fetch(`http://localhost:8080/grab?userId=${userId}&courseId=${courseId}`, {
+                    method: 'POST'
+                });
+                const success = await response.json();
+                
+                if (success) {
+                    showMessage('抢课成功！', 'success');
+                    // 刷新课程列表
+                    setTimeout(getCourses, 1000);
+                } else {
+                    showMessage('抢课失败，可能已经抢过或课程已满', 'error');
+                }
+            } catch (error) {
+                console.error('抢课失败:', error);
+                showMessage('抢课失败，请重试', 'error');
+            }
+        }
+        
+        // 显示消息
+        function showMessage(text, type) {
+            const message = document.getElementById('message');
+            message.textContent = text;
+            message.className = `message ${type}`;
+            message.style.display = 'block';
+            
+            // 3秒后隐藏消息
+            setTimeout(() => {
+                message.style.display = 'none';
+            }, 3000);
+        }
+        
+        // 页面加载时初始化
+        window.onload = async function() {
+            await initCourses();
+            getCourses();
+        };
+    </script>
+</body>
+</html>
